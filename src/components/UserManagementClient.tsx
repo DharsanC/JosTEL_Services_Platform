@@ -35,6 +35,11 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
 
   // Three-dot menu state
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{
+    top?: number;
+    bottom?: number;
+    right: number;
+  } | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Create / Edit modal state
@@ -336,8 +341,7 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
                   </td>
                 </tr>
               ) : (
-                users.map((u, idx) => {
-                  const openUpward = idx >= users.length - 2 && users.length > 2;
+                users.map((u) => {
                   const isSelf = currentUserId === u.id;
 
                   return (
@@ -355,9 +359,23 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
                         >
                           <button
                             type="button"
-                            onClick={() =>
-                              setOpenMenuId((prev) => (prev === u.id ? null : u.id))
-                            }
+                            onClick={(e) => {
+                              if (openMenuId === u.id) {
+                                setOpenMenuId(null);
+                                setMenuPos(null);
+                                return;
+                              }
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const spaceBelow = window.innerHeight - rect.bottom;
+                              const openUp = spaceBelow < 110;
+                              setMenuPos({
+                                ...(openUp
+                                  ? { bottom: window.innerHeight - rect.top + 4 }
+                                  : { top: rect.bottom + 4 }),
+                                right: Math.max(8, window.innerWidth - rect.right),
+                              });
+                              setOpenMenuId(u.id);
+                            }}
                             aria-label={`Actions for ${u.username}`}
                             aria-expanded={openMenuId === u.id}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -365,11 +383,15 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
                             <MoreVertical className="h-4 w-4" />
                           </button>
 
-                          {openMenuId === u.id && (
+                          {openMenuId === u.id && menuPos && (
                             <div
-                              className={`absolute right-0 z-30 w-36 rounded-lg border border-slate-200 bg-white py-1 shadow-lg ${
-                                openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
-                              }`}
+                              style={{
+                                position: 'fixed',
+                                top: menuPos.top,
+                                bottom: menuPos.bottom,
+                                right: menuPos.right,
+                              }}
+                              className="z-50 w-36 rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
                               role="menu"
                             >
                               <button

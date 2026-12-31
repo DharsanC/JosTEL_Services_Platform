@@ -84,6 +84,13 @@ export default function AdminDashboardPage() {
       })
       .subscribe();
 
+    const attendanceChannel = supabase
+      .channel('admin-dashboard-attendance-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance_logs' }, () => {
+        void loadOnlineCounts();
+      })
+      .subscribe();
+
     // Refresh counts on periodic interval (30s) and window reconnect/focus
     const refreshTimer = setInterval(() => {
       void loadOnlineCounts();
@@ -99,6 +106,7 @@ export default function AdminDashboardPage() {
       supabase.removeChannel(presenceChannel);
       supabase.removeChannel(sessionsChannel);
       supabase.removeChannel(requestsChannel);
+      supabase.removeChannel(attendanceChannel);
     };
   }, [loadOnlineCounts, loadRequests]);
 
@@ -132,17 +140,17 @@ export default function AdminDashboardPage() {
         </Link>
       </div>
 
-      {/* Live Logged-In User Counts */}
+      {/* Live Checked-In Squaddies & Logged-In User Counts */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Logged-In Squaddies
+              Checked-In Squaddies
             </span>
             <Users className="h-5 w-5 text-[#007FFF]" />
           </div>
           <div className="mt-2 text-3xl font-bold text-slate-900">{onlineCounts.squaddie}</div>
-          <div className="mt-1 text-xs text-emerald-700 font-medium">Live presence</div>
+          <div className="mt-1 text-xs text-emerald-700 font-medium">Checked in today</div>
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">

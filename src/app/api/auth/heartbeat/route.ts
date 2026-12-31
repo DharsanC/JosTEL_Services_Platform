@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireApiRole } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getTodayISTDateString } from '@/lib/time';
 
 const SESSION_TTL_MS = 65 * 1000;
 
@@ -10,29 +11,40 @@ export async function GET() {
 
   const adminClient = createAdminClient();
   const cutoffIso = new Date(Date.now() - SESSION_TTL_MS).toISOString();
+  const todayIST = getTodayISTDateString();
 
-  // Remove expired sessions (>65s without heartbeat)
+  // Remove expired login sessions (>65s without heartbeat)
   await adminClient.from('active_sessions').delete().lt('last_seen_at', cutoffIso);
 
-  const { data, error } = await adminClient
-    .from('active_sessions')
-    .select('user_id, role')
-    .gte('last_seen_at', cutoffIso);
+  const [{ data: sessionRows }, { data: checkedInRows }] = await Promise.all([
+    adminClient
+      .from('active_sessions')
+      .select('user_id, role')
+      .gte('last_seen_at', cutoffIso),
+    adminClient
+      .from('attendance_logs')
+      .select('squaddie_id')
+      .eq('attendance_date', todayIST)
+      .not('check_in_at', 'is', null)
+      .is('check_out_at', null),
+  ]);
 
-  if (error) {
-    return NextResponse.json({ squaddie: 0, faculty: 0, coordinator: 0 });
-  }
+  const checkedInSquaddieIds = new Set(
+    (checkedInRows ?? []).map((r) => r.squaddie_id)
+  );
 
-  let squaddie = 0;
   let faculty = 0;
   let coordinator = 0;
-  for (const row of data ?? []) {
-    if (row.role === 'squaddie') squaddie += 1;
-    else if (row.role === 'faculty') faculty += 1;
+  for (const row of sessionRows ?? []) {
+    if (row.role === 'faculty') faculty += 1;
     else if (row.role === 'coordinator') coordinator += 1;
   }
 
-  return NextResponse.json({ squaddie, faculty, coordinator });
+  return NextResponse.json({
+    squaddie: checkedInSquaddieIds.size,
+    faculty,
+    coordinator,
+  });
 }
 
 export async function POST() {

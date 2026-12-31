@@ -1,17 +1,21 @@
 import { NextResponse } from 'next/server';
 import { requireApiRole } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getTodayISTBoundsIso } from '@/lib/time';
 
 export async function GET() {
   const auth = await requireApiRole(['admin', 'coordinator', 'faculty', 'squaddie']);
   if (auth.error) return auth.error;
   const { profile } = auth;
 
+  const { startIso, endIso } = getTodayISTBoundsIso();
   const adminClient = createAdminClient();
   const { data, error } = await adminClient
     .from('notifications')
     .select('*')
     .eq('recipient_id', profile.id)
+    .gte('created_at', startIso)
+    .lt('created_at', endIso)
     .order('created_at', { ascending: false })
     .limit(50);
 

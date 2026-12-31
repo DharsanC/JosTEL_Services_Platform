@@ -68,11 +68,13 @@ export async function GET(request: Request) {
       .from('profiles')
       .select('id, username, full_name')
       .eq('role', 'squaddie')
+      .eq('is_active', true)
       .order('username'),
     adminClient
       .from('profiles')
       .select('id, username, full_name')
       .eq('role', 'faculty')
+      .eq('is_active', true)
       .order('username'),
     adminClient
       .from('app_settings')

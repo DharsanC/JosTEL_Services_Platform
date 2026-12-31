@@ -22,6 +22,15 @@ export async function GET(request: Request) {
   const pageSizeParam = searchParams.get('pageSize');
 
   const adminClient = createAdminClient();
+  const todayIST = getTodayISTDateString();
+
+  // Promote accepted Scheduled requests whose date is today or earlier to Pending Task
+  await adminClient
+    .from('service_requests')
+    .update({ status: 'Pending Task' })
+    .eq('status', 'Scheduled')
+    .lte('request_date', todayIST);
+
   let query = adminClient
     .from('service_requests')
     .select(REQUEST_SELECT, column ? { count: 'exact' } : undefined)

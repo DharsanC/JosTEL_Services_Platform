@@ -14,6 +14,26 @@ export function getTodayISTDateString(now: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
+export function getTodayISTBoundsIso(now: Date = new Date()): {
+  todayIST: string;
+  startIso: string;
+  endIso: string;
+} {
+  const todayIST = getTodayISTDateString(now);
+  const startDate = new Date(`${todayIST}T00:00:00+05:30`);
+  const endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
+  return {
+    todayIST,
+    startIso: startDate.toISOString(),
+    endIso: endDate.toISOString(),
+  };
+}
+
+export function getMsUntilNextISTMidnight(now: Date = new Date()): number {
+  const { endIso } = getTodayISTBoundsIso(now);
+  return Math.max(1000, new Date(endIso).getTime() - now.getTime() + 250);
+}
+
 export function getISTTimeParts(now: Date = new Date()): { hour: number; minute: number } {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: IST_TIMEZONE,

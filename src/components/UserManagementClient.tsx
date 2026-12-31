@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PaginationControls } from '@/components/PaginationControls';
+import { createClient } from '@/lib/supabase/client';
 import { Profile, ROLE_LABELS, SERVICE_TYPES, UserRole } from '@/types/database';
 
 interface UserManagementClientProps {
@@ -51,6 +52,7 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
   const [formRole, setFormRole] = useState<UserRole>(isAdmin ? 'squaddie' : 'faculty');
   const [formDno, setFormDno] = useState('');
   const [formDepartment, setFormDepartment] = useState('');
+  const [formPhone, setFormPhone] = useState('');
   const [formSkills, setFormSkills] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -89,8 +91,18 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
     const t = setTimeout(() => {
       void loadUsers();
     }, 0);
-    return () => clearTimeout(t);
-  }, [loadUsers]);
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`users-management-live-${mode}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        void loadUsers();
+      })
+      .subscribe();
+    return () => {
+      clearTimeout(t);
+      supabase.removeChannel(channel);
+    };
+  }, [loadUsers, mode]);
 
   // Close three-dot menu on outside click or Escape
   useEffect(() => {
@@ -127,6 +139,7 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
     setFormRole(isAdmin ? 'squaddie' : 'faculty');
     setFormDno('');
     setFormDepartment('');
+    setFormPhone('');
     setFormSkills([]);
     setFormError(null);
     setModalOpen(true);
@@ -141,6 +154,7 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
     setFormRole(u.role);
     setFormDno(u.dno ?? '');
     setFormDepartment(u.department ?? '');
+    setFormPhone(u.phone ?? '');
     setFormSkills(u.skills ?? []);
     setFormError(null);
     setModalOpen(true);
@@ -170,6 +184,14 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
   async function handleSaveUser(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
+
+    const activeRole = editingUser ? editingUser.role : isAdmin ? formRole : 'faculty';
+    const trimmedPhone = formPhone.trim();
+    if (activeRole === 'squaddie' && !/^[6-9]\d{9}$/.test(trimmedPhone)) {
+      setFormError('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -180,7 +202,10 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
           department: formDepartment.trim(),
         };
         if (formPassword) payload.password = formPassword;
-        if (editingUser.role === 'squaddie') payload.skills = formSkills;
+        if (editingUser.role === 'squaddie') {
+          payload.phone = trimmedPhone;
+          payload.skills = formSkills;
+        }
 
         const res = await fetch(`/api/users/${editingUser.id}`, {
           method: 'PATCH',
@@ -202,6 +227,7 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
             role: isAdmin ? formRole : 'faculty',
             dno: formRole === 'squaddie' ? formDno.trim() : undefined,
             department: formDepartment.trim(),
+            phone: formRole === 'squaddie' ? trimmedPhone : undefined,
             skills: formRole === 'squaddie' ? formSkills : [],
           }),
         });
@@ -322,21 +348,22 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
               <tr>
                 <th className="px-4 py-3">Username</th>
                 <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">DNO</th>
+                {isAdmin && <th className="px-4 py-3">DNO</th>}
                 <th className="px-4 py-3">Department</th>
+                {isAdmin && <th className="px-4 py-3">Contact</th>}
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={isAdmin ? 6 : 4} className="px-4 py-10 text-center text-slate-500">
                     Loading accounts...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                  <td colSpan={isAdmin ? 6 : 4} className="px-4 py-10 text-center text-slate-500">
                     No matching accounts found.
                   </td>
                 </tr>
@@ -348,10 +375,17 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
                     <tr key={u.id} className="hover:bg-slate-50/80">
                       <td className="px-4 py-3 font-medium text-slate-900">{u.username}</td>
                       <td className="px-4 py-3 text-slate-700">{ROLE_LABELS[u.role]}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-600">
-                        {u.dno || '—'}
-                      </td>
+                      {isAdmin && (
+                        <td className="px-4 py-3 font-mono text-xs text-slate-600">
+                          {u.dno || '—'}
+                        </td>
+                      )}
                       <td className="px-4 py-3 text-slate-600">{u.department || '—'}</td>
+                      {isAdmin && (
+                        <td className="px-4 py-3 font-mono text-xs text-slate-600">
+                          {u.role === 'squaddie' ? u.phone || '' : ''}
+                        </td>
+                      )}
                       <td className="px-4 py-3 text-right">
                         <div
                           ref={openMenuId === u.id ? menuContainerRef : null}
@@ -542,6 +576,24 @@ export function UserManagementClient({ mode, currentUserId }: UserManagementClie
                     value={formDepartment}
                     onChange={(e) => setFormDepartment(e.target.value)}
                     placeholder="e.g., Computer Science"
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#007FFF] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {formRole === 'squaddie' && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">
+                    Contact Number
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={10}
+                    required
+                    value={formPhone}
+                    onChange={(e) => setFormPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    placeholder="10-digit Indian mobile number"
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#007FFF] focus:outline-none"
                   />
                 </div>

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Bell, Lock } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { formatISTTimeFromTimestamp } from '@/lib/time';
+import { formatISTTimeFromTimestamp, getMsUntilNextISTMidnight } from '@/lib/time';
 import { NotificationItem } from '@/types/database';
 
 export default function SquaddieNotificationsPage() {
@@ -33,6 +33,16 @@ export default function SquaddieNotificationsPage() {
 
   useEffect(() => {
     void loadData();
+
+    let midnightTimer: ReturnType<typeof setTimeout>;
+    const scheduleMidnightRefresh = () => {
+      midnightTimer = setTimeout(() => {
+        void loadData();
+        scheduleMidnightRefresh();
+      }, getMsUntilNextISTMidnight());
+    };
+    scheduleMidnightRefresh();
+
     const supabase = createClient();
     const channel = supabase
       .channel('squaddie-notif-page-live')
@@ -42,6 +52,7 @@ export default function SquaddieNotificationsPage() {
       .subscribe();
 
     return () => {
+      clearTimeout(midnightTimer);
       supabase.removeChannel(channel);
     };
   }, [loadData]);
@@ -52,6 +63,7 @@ export default function SquaddieNotificationsPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ markAll: true }),
     });
+    window.dispatchEvent(new Event('jostel:notifications-updated'));
     await loadData();
   }
 
@@ -88,7 +100,7 @@ export default function SquaddieNotificationsPage() {
             onClick={markAllRead}
             className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Mark all as read
+            Mark as Read
           </button>
         )}
       </div>

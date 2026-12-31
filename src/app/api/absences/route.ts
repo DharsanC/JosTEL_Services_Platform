@@ -18,6 +18,8 @@ export async function GET() {
 
   if (profile.role === 'squaddie') {
     query = query.eq('squaddie_id', profile.id);
+  } else if (profile.role === 'coordinator') {
+    query = query.eq('absence_date', getTodayISTDateString());
   }
 
   const { data, error } = await query;
@@ -47,6 +49,37 @@ export async function POST(request: Request) {
     const todayIST = getTodayISTDateString();
     const adminClient = createAdminClient();
 
+    // Check if already checked in today or already submitted an absence request today
+    const [{ data: existingAtt }, { data: existingAbsence }] = await Promise.all([
+      adminClient
+        .from('attendance_logs')
+        .select('id, check_in_at')
+        .eq('squaddie_id', profile.id)
+        .eq('attendance_date', todayIST)
+        .maybeSingle(),
+      adminClient
+        .from('absence_requests')
+        .select('id')
+        .eq('squaddie_id', profile.id)
+        .eq('absence_date', todayIST)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    if (existingAtt?.check_in_at) {
+      return NextResponse.json(
+        { error: 'You cannot submit an absence request after checking in today.' },
+        { status: 409 }
+      );
+    }
+
+    if (existingAbsence) {
+      return NextResponse.json(
+        { error: 'You have already submitted an absence request today.' },
+        { status: 409 }
+      );
+    }
+
     const { data, error } = await adminClient
       .from('absence_requests')
       .insert({
@@ -61,14 +94,6 @@ export async function POST(request: Request) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
-
-    // Record today's attendance as Absent if not already checked in
-    const { data: existingAtt } = await adminClient
-      .from('attendance_logs')
-      .select('id, check_in_at')
-      .eq('squaddie_id', profile.id)
-      .eq('attendance_date', todayIST)
-      .maybeSingle();
 
     if (!existingAtt) {
       await adminClient.from('attendance_logs').insert({

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { AppShell, NavItem } from '@/components/AppShell';
 import { createClient } from '@/lib/supabase/client';
+import { getMsUntilNextISTMidnight, getTodayISTBoundsIso } from '@/lib/time';
 import { Profile } from '@/types/database';
 
 export function FacultyShell({
@@ -20,15 +21,32 @@ export function FacultyShell({
     const supabase = createClient();
 
     async function refreshUnread() {
+      const { startIso, endIso } = getTodayISTBoundsIso();
       const { count } = await supabase
         .from('notifications')
         .select('id', { count: 'exact', head: true })
         .eq('recipient_id', profile.id)
-        .eq('is_read', false);
+        .eq('is_read', false)
+        .gte('created_at', startIso)
+        .lt('created_at', endIso);
       if (typeof count === 'number') {
         setUnreadCount(count);
       }
     }
+
+    let midnightTimer: ReturnType<typeof setTimeout>;
+    const scheduleMidnightRefresh = () => {
+      midnightTimer = setTimeout(() => {
+        void refreshUnread();
+        scheduleMidnightRefresh();
+      }, getMsUntilNextISTMidnight());
+    };
+    scheduleMidnightRefresh();
+
+    const handleCustomUpdate = () => {
+      void refreshUnread();
+    };
+    window.addEventListener('jostel:notifications-updated', handleCustomUpdate);
 
     const channel = supabase
       .channel(`faculty-notif-${profile.id}`)
@@ -38,7 +56,6 @@ export function FacultyShell({
           event: '*',
           schema: 'public',
           table: 'notifications',
-          filter: `recipient_id=eq.${profile.id}`,
         },
         () => {
           void refreshUnread();
@@ -47,6 +64,8 @@ export function FacultyShell({
       .subscribe();
 
     return () => {
+      clearTimeout(midnightTimer);
+      window.removeEventListener('jostel:notifications-updated', handleCustomUpdate);
       supabase.removeChannel(channel);
     };
   }, [profile.id]);

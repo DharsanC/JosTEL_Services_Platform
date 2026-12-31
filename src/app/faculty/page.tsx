@@ -6,9 +6,10 @@ import { createClient } from '@/lib/supabase/client';
 import {
   formatISTDateDisplay,
   formatTimeRange,
+  getMsUntilNextISTMidnight,
   getTodayISTDateString,
 } from '@/lib/time';
-import { AssignedWorkSlot, Profile, SERVICE_TYPES, ServiceType } from '@/types/database';
+import { Profile, SERVICE_TYPES, ServiceType, WorkAssignedSquaddieItem } from '@/types/database';
 
 type AvailableSquaddie = Pick<
   Profile,
@@ -26,8 +27,8 @@ interface MyActiveBooking {
 
 export default function FacultyBookingPage() {
   const [grouped, setGrouped] = useState<Record<string, AvailableSquaddie[]>>({});
-  const [assignedWorks, setAssignedWorks] = useState<AssignedWorkSlot[]>([]);
   const [myActiveBookings, setMyActiveBookings] = useState<MyActiveBooking[]>([]);
+  const [workAssignedSquaddies, setWorkAssignedSquaddies] = useState<WorkAssignedSquaddieItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -50,8 +51,8 @@ export default function FacultyBookingPage() {
       if (res.ok) {
         const data = await res.json();
         setGrouped(data.grouped ?? {});
-        setAssignedWorks(data.assignedWorks ?? []);
         setMyActiveBookings(data.myActiveBookings ?? []);
+        setWorkAssignedSquaddies(data.workAssignedSquaddies ?? []);
       } else {
         setError('Unable to load available Squaddies.');
       }
@@ -66,10 +67,23 @@ export default function FacultyBookingPage() {
     const t = setTimeout(() => {
       void loadAvailable();
     }, 0);
+
+    let midnightTimer: ReturnType<typeof setTimeout>;
+    const scheduleMidnightRefresh = () => {
+      midnightTimer = setTimeout(() => {
+        void loadAvailable();
+        scheduleMidnightRefresh();
+      }, getMsUntilNextISTMidnight());
+    };
+    scheduleMidnightRefresh();
+
     const supabase = createClient();
     const channel = supabase
       .channel('faculty-booking-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance_logs' }, () => {
+        void loadAvailable();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'absence_requests' }, () => {
         void loadAvailable();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
@@ -82,6 +96,7 @@ export default function FacultyBookingPage() {
 
     return () => {
       clearTimeout(t);
+      clearTimeout(midnightTimer);
       supabase.removeChannel(channel);
     };
   }, [loadAvailable]);
@@ -101,6 +116,10 @@ export default function FacultyBookingPage() {
   async function handleSubmitBooking(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedSquaddie) return;
+    if (!description.trim()) {
+      setFormError('Please enter a work description.');
+      return;
+    }
     setFormError(null);
     setSubmitting(true);
 
@@ -209,20 +228,9 @@ export default function FacultyBookingPage() {
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {list.map((sq) => {
-                        const sqBookedSlots = assignedWorks
-                          .filter((w) => w.squaddie_id === sq.id)
-                          .concat(
-                            myActiveBookings
-                              .filter((b) => b.squaddie_id === sq.id)
-                              .map((b) => ({
-                                id: b.id,
-                                squaddie_id: b.squaddie_id,
-                                squaddie_name: sq.full_name || sq.username,
-                                request_date: b.request_date,
-                                start_time: b.start_time,
-                                end_time: b.end_time,
-                              }))
-                          );
+                        const sqBookedSlots = myActiveBookings.filter(
+                          (b) => b.squaddie_id === sq.id
+                        );
 
                         return (
                           <div
@@ -286,18 +294,18 @@ export default function FacultyBookingPage() {
             })}
           </div>
 
-          {/* Assigned Works View (Booked Squaddies to other Faculty — name, date, and time only) */}
+          {/* Work Assigned Squaddie (My Booked Squaddie Details — Name, DNO, Department, Contact Number) */}
           <section className="space-y-3 border-t border-slate-200 pt-6">
             <div>
-              <h2 className="text-lg font-semibold text-slate-900">Assigned Works</h2>
+              <h2 className="text-lg font-semibold text-slate-900">Work Assigned Squaddie</h2>
               <p className="text-xs text-slate-500">
-                Squaddies currently booked by other Faculty. Only Squaddie name, date, and time period are shown.
+                Contact details of Squaddies currently booked by you.
               </p>
             </div>
 
-            {assignedWorks.length === 0 ? (
+            {workAssignedSquaddies.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
-                No Squaddies are currently booked by other Faculty.
+                You have not booked any Squaddies yet.
               </div>
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
@@ -305,23 +313,19 @@ export default function FacultyBookingPage() {
                   <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
                     <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
                       <tr>
-                        <th className="px-4 py-3">Squaddie</th>
-                        <th className="px-4 py-3">Date</th>
-                        <th className="px-4 py-3">Time Period</th>
+                        <th className="px-4 py-3">Name</th>
+                        <th className="px-4 py-3">DNO</th>
+                        <th className="px-4 py-3">Department</th>
+                        <th className="px-4 py-3">Contact Number</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {assignedWorks.map((slot) => (
-                        <tr key={slot.id} className="hover:bg-slate-50/80">
-                          <td className="px-4 py-3 font-medium text-slate-900">
-                            {slot.squaddie_name}
-                          </td>
-                          <td className="px-4 py-3 text-slate-600">
-                            {formatISTDateDisplay(slot.request_date)}
-                          </td>
-                          <td className="px-4 py-3 text-slate-700">
-                            {formatTimeRange(slot.start_time, slot.end_time)}
-                          </td>
+                      {workAssignedSquaddies.map((sq) => (
+                        <tr key={sq.squaddie_id} className="hover:bg-slate-50/80">
+                          <td className="px-4 py-3 font-medium text-slate-900">{sq.name}</td>
+                          <td className="px-4 py-3 font-mono text-xs text-slate-600">{sq.dno}</td>
+                          <td className="px-4 py-3 text-slate-600">{sq.department}</td>
+                          <td className="px-4 py-3 text-slate-700">{sq.phone}</td>
                         </tr>
                       ))}
                     </tbody>

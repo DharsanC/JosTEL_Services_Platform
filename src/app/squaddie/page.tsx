@@ -19,6 +19,7 @@ import {
   formatISTDateDisplay,
   formatISTTimeFromTimestamp,
   formatTimeRange,
+  getMsUntilNextISTMidnight,
 } from '@/lib/time';
 import { AbsenceRequest, AttendanceLog, ServiceRequest } from '@/types/database';
 
@@ -78,6 +79,15 @@ export default function SquaddieDashboardPage() {
     }, 0);
     const timer = setInterval(() => setNowMs(Date.now()), 30000);
 
+    let midnightTimer: ReturnType<typeof setTimeout>;
+    const scheduleMidnightRefresh = () => {
+      midnightTimer = setTimeout(() => {
+        void loadDashboard();
+        scheduleMidnightRefresh();
+      }, getMsUntilNextISTMidnight());
+    };
+    scheduleMidnightRefresh();
+
     const supabase = createClient();
     const channel = supabase
       .channel('squaddie-dashboard-live')
@@ -91,6 +101,7 @@ export default function SquaddieDashboardPage() {
 
     return () => {
       clearTimeout(t);
+      clearTimeout(midnightTimer);
       clearInterval(timer);
       supabase.removeChannel(channel);
     };
@@ -165,6 +176,7 @@ export default function SquaddieDashboardPage() {
 
   const isCheckedIn = Boolean(todayLog?.check_in_at && !todayLog?.check_out_at);
   const isCheckedOut = Boolean(todayLog?.check_in_at && todayLog?.check_out_at);
+  const isMarkedAbsentToday = Boolean(todayAbsence || todayLog?.status === 'Absent');
 
   if (loading) {
     return (
@@ -277,21 +289,38 @@ export default function SquaddieDashboardPage() {
               <h2 className="text-lg font-semibold text-slate-900">
                 Start Today&apos;s Session
               </h2>
-              <p className="mt-2 text-sm text-slate-600">
-                Your workspace is ready. Check in to start today&apos;s work session and unlock
-                My Assigned Tasks, Faculty Requests, and Notification Center.
-              </p>
+              {isMarkedAbsentToday ? (
+                <p className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-800">
+                  You are marked absent today. You can check in tomorrow.
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-slate-600">
+                  Your workspace is ready. Check in to start today&apos;s work session and unlock
+                  My Assigned Tasks, Faculty Requests, and Notification Center.
+                </p>
+              )}
             </div>
             <div className="mt-6">
-              <button
-                type="button"
-                onClick={handleCheckIn}
-                disabled={actionLoading}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#007FFF] px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#005BB5] disabled:opacity-50"
-              >
-                <LogIn className="h-4 w-4" />
-                <span>{actionLoading ? 'Checking in...' : 'Check In Now'}</span>
-              </button>
+              {isMarkedAbsentToday ? (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg bg-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-500"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>Check In Unavailable Today</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCheckIn}
+                  disabled={actionLoading}
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#007FFF] px-5 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#005BB5] disabled:opacity-50"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>{actionLoading ? 'Checking in...' : 'Check In Now'}</span>
+                </button>
+              )}
             </div>
           </div>
 

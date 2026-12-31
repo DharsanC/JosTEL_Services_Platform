@@ -76,7 +76,10 @@ export async function GET(request: Request) {
     .eq('role', 'squaddie')
     .eq('is_active', true);
 
-  const todayLogs = (logs ?? []).filter((l) => l.attendance_date === todayIST);
+  const activeSquaddieIds = new Set((activeSquaddies ?? []).map((s) => s.id));
+  const todayLogs = (logs ?? []).filter(
+    (l) => l.attendance_date === todayIST && activeSquaddieIds.has(l.squaddie_id)
+  );
   const presentToday = todayLogs.filter((l) => l.status === 'Present' || l.status === 'Late').length;
   const lateTodayLogs = todayLogs.filter((l) => l.status === 'Late');
   const absentToday = Math.max(

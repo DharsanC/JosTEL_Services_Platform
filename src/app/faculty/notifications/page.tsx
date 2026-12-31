@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCircle2, RotateCcw, X } from 'lucide-react';
 import { StatusBadge } from '@/components/StatusBadge';
 import { createClient } from '@/lib/supabase/client';
-import { formatISTDateDisplay, formatTimeRange } from '@/lib/time';
+import { formatISTDateDisplay, formatISTTimeFromTimestamp, formatTimeRange, getMsUntilNextISTMidnight } from '@/lib/time';
 import { NotificationItem, ServiceRequest } from '@/types/database';
 
 export default function FacultyNotificationsPage() {
@@ -40,6 +40,16 @@ export default function FacultyNotificationsPage() {
 
   useEffect(() => {
     void loadData();
+
+    let midnightTimer: ReturnType<typeof setTimeout>;
+    const scheduleMidnightRefresh = () => {
+      midnightTimer = setTimeout(() => {
+        void loadData();
+        scheduleMidnightRefresh();
+      }, getMsUntilNextISTMidnight());
+    };
+    scheduleMidnightRefresh();
+
     const supabase = createClient();
     const channel = supabase
       .channel('faculty-notif-page-live')
@@ -52,6 +62,7 @@ export default function FacultyNotificationsPage() {
       .subscribe();
 
     return () => {
+      clearTimeout(midnightTimer);
       supabase.removeChannel(channel);
     };
   }, [loadData]);
@@ -109,6 +120,7 @@ export default function FacultyNotificationsPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ markAll: true }),
     });
+    window.dispatchEvent(new Event('jostel:notifications-updated'));
     await loadData();
   }
 
@@ -127,7 +139,7 @@ export default function FacultyNotificationsPage() {
             onClick={markAllRead}
             className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Mark all as read
+            Mark as Read
           </button>
         )}
       </div>
@@ -218,7 +230,12 @@ export default function FacultyNotificationsPage() {
               >
                 <Bell className="mt-0.5 h-4 w-4 shrink-0 text-[#005BB5]" />
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold text-slate-900">{n.title}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-slate-900">{n.title}</span>
+                    <span className="text-xs text-slate-400">
+                      {formatISTTimeFromTimestamp(n.created_at)}
+                    </span>
+                  </div>
                   <p className="mt-0.5 text-sm text-slate-600">{n.message}</p>
                 </div>
               </div>

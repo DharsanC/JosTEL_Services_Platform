@@ -28,6 +28,14 @@ export interface AssignedWorkSlot {
   end_time: string;
 }
 
+export interface WorkAssignedSquaddieItem {
+  squaddie_id: string;
+  name: string;
+  dno: string;
+  department: string;
+  phone: string;
+}
+
 export type AttendanceStatus = 'Present' | 'Absent' | 'Late';
 
 export const ROLE_HOME_PATH: Record<UserRole, string> = {

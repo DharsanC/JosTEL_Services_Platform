@@ -21,12 +21,28 @@ export async function POST() {
   const todayIST = getTodayISTDateString(now);
   const adminClient = createAdminClient();
 
-  const { data: existing } = await adminClient
-    .from('attendance_logs')
-    .select('*')
-    .eq('squaddie_id', profile.id)
-    .eq('attendance_date', todayIST)
-    .maybeSingle();
+  const [{ data: existing }, { data: todayAbsence }] = await Promise.all([
+    adminClient
+      .from('attendance_logs')
+      .select('*')
+      .eq('squaddie_id', profile.id)
+      .eq('attendance_date', todayIST)
+      .maybeSingle(),
+    adminClient
+      .from('absence_requests')
+      .select('id')
+      .eq('squaddie_id', profile.id)
+      .eq('absence_date', todayIST)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (todayAbsence || existing?.status === 'Absent') {
+    return NextResponse.json(
+      { error: 'You are marked absent today. You can check in tomorrow.' },
+      { status: 403 }
+    );
+  }
 
   if (existing?.check_in_at) {
     return NextResponse.json(

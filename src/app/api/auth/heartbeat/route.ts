@@ -23,14 +23,19 @@ export async function GET() {
       .gte('last_seen_at', cutoffIso),
     adminClient
       .from('attendance_logs')
-      .select('squaddie_id')
+      .select('squaddie_id, squaddie:profiles!attendance_logs_squaddie_id_fkey(is_active)')
       .eq('attendance_date', todayIST)
       .not('check_in_at', 'is', null)
       .is('check_out_at', null),
   ]);
 
   const checkedInSquaddieIds = new Set(
-    (checkedInRows ?? []).map((r) => r.squaddie_id)
+    (checkedInRows ?? [])
+      .filter((r) => {
+        const sq = Array.isArray(r.squaddie) ? r.squaddie[0] : r.squaddie;
+        return sq?.is_active !== false;
+      })
+      .map((r) => r.squaddie_id)
   );
 
   let faculty = 0;

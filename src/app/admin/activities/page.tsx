@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { PaginationControls } from '@/components/PaginationControls';
 import { StatusBadge } from '@/components/StatusBadge';
 import { createClient } from '@/lib/supabase/client';
@@ -34,6 +35,7 @@ export default function AdminPendingActivitiesPage() {
     scheduled_tasks: { items: [], total: 0, page: 1 },
   });
   const [loading, setLoading] = useState(true);
+  const [selectedCard, setSelectedCard] = useState<ServiceRequest | null>(null);
 
   const loadColumn = useCallback(async (colKey: ColumnKey, page: number) => {
     const res = await fetch(
@@ -152,9 +154,11 @@ export default function AdminPendingActivitiesPage() {
                       </div>
                     ) : (
                       col.items.map((card) => (
-                        <div
+                        <button
                           key={card.id}
-                          className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-2"
+                          type="button"
+                          onClick={() => setSelectedCard(card)}
+                          className="w-full rounded-xl border border-slate-200 bg-white p-4 text-left shadow-xs space-y-2 transition-colors hover:border-[#007FFF]/50 hover:bg-slate-50/40"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <h3 className="text-sm font-semibold text-slate-900">{card.title}</h3>
@@ -172,7 +176,7 @@ export default function AdminPendingActivitiesPage() {
                             <span>{formatTimeRange(card.start_time, card.end_time)}</span>
                             <span>{formatISTDateDisplay(card.request_date)}</span>
                           </div>
-                        </div>
+                        </button>
                       ))
                     )}
                   </div>
@@ -189,6 +193,70 @@ export default function AdminPendingActivitiesPage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Read-Only Activity Details Modal */}
+      {selectedCard && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">{selectedCard.title}</h2>
+                <div className="mt-1">
+                  <StatusBadge status={selectedCard.status} />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedCard(null)}
+                aria-label="Close"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3 text-sm text-slate-700">
+              <div>
+                <span className="font-semibold text-slate-900">Faculty:</span>{' '}
+                {selectedCard.faculty?.full_name || selectedCard.faculty?.username || '—'}
+              </div>
+              <div>
+                <span className="font-semibold text-slate-900">Squaddie:</span>{' '}
+                {selectedCard.squaddie?.full_name || selectedCard.squaddie?.username || '—'}
+              </div>
+              <div>
+                <span className="font-semibold text-slate-900">Department:</span>{' '}
+                {selectedCard.faculty?.department || '—'}
+              </div>
+              <div>
+                <span className="font-semibold text-slate-900">Date &amp; Time:</span>{' '}
+                {formatISTDateDisplay(selectedCard.request_date)} •{' '}
+                {formatTimeRange(selectedCard.start_time, selectedCard.end_time)}
+              </div>
+              <div>
+                <span className="font-semibold text-slate-900">Description:</span>
+                <p className="mt-1 rounded-lg bg-slate-50 p-3 text-slate-700">
+                  {selectedCard.description?.trim() || 'No description provided'}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setSelectedCard(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

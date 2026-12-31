@@ -37,9 +37,17 @@ export default function AdminReportsPage() {
       const res = await fetch(`/api/payroll?${params.toString()}`);
       if (res.ok) {
         const data = await res.json();
+        const nextSquaddies: FilterOption[] = data.squaddies ?? [];
+        const nextFaculties: FilterOption[] = data.faculties ?? [];
         setRecords(data.records ?? []);
-        setSquaddies(data.squaddies ?? []);
-        setFaculties(data.faculties ?? []);
+        setSquaddies(nextSquaddies);
+        setFaculties(nextFaculties);
+        if (facultyId !== 'all' && !nextFaculties.some((f) => f.id === facultyId)) {
+          setFacultyId('all');
+        }
+        if (squaddieId !== 'all' && !nextSquaddies.some((s) => s.id === squaddieId)) {
+          setSquaddieId('all');
+        }
       }
     } finally {
       setLoading(false);
@@ -54,6 +62,9 @@ export default function AdminReportsPage() {
     const channel = supabase
       .channel('admin-reports-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'payroll_records' }, () => {
+        void loadReports();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
         void loadReports();
       })
       .subscribe();

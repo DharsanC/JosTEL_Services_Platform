@@ -56,10 +56,15 @@ export default function CoordinatorPayrollPage() {
           setPage(maxPage);
           return;
         }
+        const nextSquaddies: FilterOption[] = data.squaddies ?? [];
         setRecords(data.records ?? []);
         setTotal(nextTotal);
         setTotalMinutes(data.totalMinutes ?? 0);
-        setSquaddies(data.squaddies ?? []);
+        setSquaddies(nextSquaddies);
+        if (squaddieId !== 'all' && !nextSquaddies.some((s) => s.id === squaddieId)) {
+          setSquaddieId('all');
+          setShowSalaryResult(false);
+        }
         if (typeof data.hourlyRate === 'number') {
           setHourlyRate(data.hourlyRate);
         }
@@ -80,6 +85,9 @@ export default function CoordinatorPayrollPage() {
         void loadPayroll();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => {
+        void loadPayroll();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
         void loadPayroll();
       })
       .subscribe();

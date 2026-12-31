@@ -23,8 +23,8 @@ export function CoordinatorSettingsClient({
     setRateSuccess(null);
 
     const parsed = Number(hourlyRate);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      setRateError('Please enter a positive hourly salary amount.');
+    if (!Number.isInteger(parsed) || parsed < 5 || parsed % 5 !== 0) {
+      setRateError('Hourly salary must be a whole number of at least ₹5 in steps of 5 (e.g. 50, 55, 60).');
       return;
     }
 
@@ -90,8 +90,8 @@ export function CoordinatorSettingsClient({
             <input
               id="hourlyRate"
               type="number"
-              step="0.01"
-              min="0.01"
+              step="5"
+              min="5"
               required
               value={hourlyRate}
               onChange={(e) => setHourlyRate(e.target.value)}

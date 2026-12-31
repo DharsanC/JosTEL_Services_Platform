@@ -70,6 +70,7 @@ export async function POST(request: Request) {
     const requestedRole = typeof body.role === 'string' ? (body.role as UserRole) : 'faculty';
     const dno = typeof body.dno === 'string' ? body.dno.trim() : '';
     const department = typeof body.department === 'string' ? body.department.trim() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
     const skills = Array.isArray(body.skills)
       ? body.skills.filter((s: unknown): s is string =>
           typeof s === 'string' && (SERVICE_TYPES as readonly string[]).includes(s)
@@ -107,6 +108,13 @@ export async function POST(request: Request) {
     if (requestedRole === 'squaddie' && (!dno || !department)) {
       return NextResponse.json(
         { error: 'DNO and Department are required for Squaddies.' },
+        { status: 400 }
+      );
+    }
+
+    if (requestedRole === 'squaddie' && !/^[6-9]\d{9}$/.test(phone)) {
+      return NextResponse.json(
+        { error: 'Please enter a valid 10-digit Indian mobile number for the Squaddie.' },
         { status: 400 }
       );
     }
@@ -163,6 +171,7 @@ export async function POST(request: Request) {
           requestedRole === 'squaddie' || requestedRole === 'faculty'
             ? department
             : department || null,
+        phone: requestedRole === 'squaddie' ? phone : null,
         skills: requestedRole === 'squaddie' ? skills : [],
         is_active: true,
       })

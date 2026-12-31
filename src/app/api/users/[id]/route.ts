@@ -140,6 +140,17 @@ export async function PATCH(
       updates.department = body.department.trim() || null;
     }
 
+    if (target.role === 'squaddie' && body.phone !== undefined) {
+      const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      if (!/^[6-9]\d{9}$/.test(phone)) {
+        return NextResponse.json(
+          { error: 'Please enter a valid 10-digit Indian mobile number for the Squaddie.' },
+          { status: 400 }
+        );
+      }
+      updates.phone = phone;
+    }
+
     if (actor.role === 'coordinator' && typeof body.is_active === 'boolean') {
       updates.is_active = body.is_active;
     }

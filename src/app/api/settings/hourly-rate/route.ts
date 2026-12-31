@@ -32,21 +32,20 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const rawRate = Number(body?.hourlyRate);
 
-    if (!Number.isFinite(rawRate) || rawRate <= 0) {
+    if (!Number.isInteger(rawRate) || rawRate < 5 || rawRate % 5 !== 0) {
       return NextResponse.json(
-        { error: 'Hourly salary amount must be a positive number.' },
+        { error: 'Hourly salary must be a whole number of at least ₹5 in steps of 5.' },
         { status: 400 }
       );
     }
 
-    const roundedRate = Math.round(rawRate * 100) / 100;
     const supabase = await createClient();
 
     // Enforced by both server role check and PostgreSQL RLS policy
     const { data, error } = await supabase
       .from('app_settings')
       .update({
-        hourly_rate: roundedRate,
+        hourly_rate: rawRate,
         updated_by: profile.id,
       })
       .eq('id', 'default')

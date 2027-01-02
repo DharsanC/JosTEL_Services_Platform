@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+#PROJECT REPORT
+PROJECT_ANALYSIS_REPORT.md
